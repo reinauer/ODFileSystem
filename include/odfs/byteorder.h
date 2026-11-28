@@ -21,18 +21,37 @@
 
 /* ---- loads ---- */
 
+#if defined(ODFS_M68K_UNALIGNED_OK)
+static inline uint16_t odfs_load16_(const uint8_t *p)
+{
+    uint16_t v;
+
+    __asm__("move.w %1,%0" : "=d" (v) : "m" (*(const uint8_t (*)[2])p));
+    return v;
+}
+
+static inline uint32_t odfs_load32_(const uint8_t *p)
+{
+    uint32_t v;
+
+    __asm__("move.l %1,%0" : "=d" (v) : "m" (*(const uint8_t (*)[4])p));
+    return v;
+}
+#endif
+
 static inline uint16_t odfs_le16(const uint8_t *p)
 {
+#if defined(ODFS_M68K_UNALIGNED_OK)
+    return __builtin_bswap16(odfs_load16_(p));
+#else
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+#endif
 }
 
 static inline uint32_t odfs_le32(const uint8_t *p)
 {
 #if defined(ODFS_M68K_UNALIGNED_OK)
-    uint32_t v;
-
-    __asm__("move.l %1,%0" : "=d" (v) : "m" (*(const uint8_t (*)[4])p));
-    return __builtin_bswap32(v);
+    return __builtin_bswap32(odfs_load32_(p));
 #else
     return (uint32_t)p[0]         | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -46,13 +65,21 @@ static inline uint64_t odfs_le64(const uint8_t *p)
 
 static inline uint16_t odfs_be16(const uint8_t *p)
 {
+#if defined(ODFS_M68K_UNALIGNED_OK)
+    return odfs_load16_(p);
+#else
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+#endif
 }
 
 static inline uint32_t odfs_be32(const uint8_t *p)
 {
+#if defined(ODFS_M68K_UNALIGNED_OK)
+    return odfs_load32_(p);
+#else
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8)  | p[3];
+#endif
 }
 
 static inline uint64_t odfs_be64(const uint8_t *p)
