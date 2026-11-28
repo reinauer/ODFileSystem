@@ -10,6 +10,7 @@
 #define ODFS_UDF_H
 
 #include "odfs/backend.h"
+#include "odfs/byteorder.h"
 #include <stdint.h>
 
 /* ---- tag identifiers (ECMA-167 Table 3/7) ---- */
@@ -63,24 +64,6 @@
 #define UDF_EXT_UNALLOCATED   2  /* not allocated (reads as zeros) */
 #define UDF_EXT_CONTINUATION  3  /* extent holds the next allocation descriptors */
 #define UDF_EXT_LENGTH_MASK   0x3FFFFFFFu
-
-/* ---- helpers for reading UDF LE fields ---- */
-
-static inline uint16_t udf_le16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
-
-static inline uint32_t udf_le32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static inline uint64_t udf_le64(const uint8_t *p)
-{
-    return (uint64_t)udf_le32(p) | ((uint64_t)udf_le32(p + 4) << 32);
-}
 
 /* ---- extent (ECMA-167 7.1) ---- */
 

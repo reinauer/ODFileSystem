@@ -42,7 +42,7 @@ static __attribute__((noinline)) uint16_t udf_tag_id(const uint8_t *data)
         if (i != 4)
             sum += data[i];
     }
-    return ((uint8_t)sum == data[4]) ? udf_le16(&data[0]) : 0;
+    return ((uint8_t)sum == data[4]) ? odfs_le16(&data[0]) : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,10 +128,10 @@ static void udf_parse_timestamp(const uint8_t *ts, odfs_timestamp_t *out)
      * zone is the low 12 bits of the first field: minutes from UTC as
      * a signed number, or -2047 for "not specified".
      */
-    int tz = (int)((udf_le16(&ts[0]) & 0x0FFFu) ^ 0x0800u) - 0x0800;
+    int tz = (int)((odfs_le16(&ts[0]) & 0x0FFFu) ^ 0x0800u) - 0x0800;
 
     memset(out, 0, sizeof(*out));
-    out->year   = (int32_t)(int16_t)udf_le16(&ts[2]);
+    out->year   = (int32_t)(int16_t)odfs_le16(&ts[2]);
     out->month  = ts[4];
     out->day    = ts[5];
     out->hour   = ts[6];
@@ -272,8 +272,8 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
     }
 
     /* AVDP: main VDS extent at offset 16 */
-    uint32_t mvds_lba = udf_le32(&sector[16 + 4]);
-    uint32_t mvds_len = udf_le32(&sector[16]);
+    uint32_t mvds_lba = odfs_le32(&sector[16 + 4]);
+    uint32_t mvds_len = odfs_le32(&sector[16]);
     uint32_t mvds_sectors = mvds_len / UDF_BLOCK_SIZE;
 
     ODFS_DEBUG(log, ODFS_SUB_UDF,
@@ -305,9 +305,9 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
             /* Partition Descriptor; the LVD's maps say which one is used */
             if (n_pds == UDF_MAX_PDS)
                 break;
-            pd_numbers[n_pds] = udf_le16(&sector[22]);
-            pd_starts[n_pds]  = udf_le32(&sector[188]);
-            pd_lengths[n_pds] = udf_le32(&sector[192]);
+            pd_numbers[n_pds] = odfs_le16(&sector[22]);
+            pd_starts[n_pds]  = odfs_le32(&sector[188]);
+            pd_lengths[n_pds] = odfs_le32(&sector[192]);
             ODFS_INFO(log, ODFS_SUB_UDF,
                        "partition %u: start LBA %" PRIu32 ", %" PRIu32 " sectors",
                        pd_numbers[n_pds], pd_starts[n_pds], pd_lengths[n_pds]);
@@ -316,7 +316,7 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
 
         case UDF_TAG_LVD:
             /* Logical Volume Descriptor */
-            lv_block_size = udf_le32(&sector[212]);
+            lv_block_size = odfs_le32(&sector[212]);
             /* LVD volume id at offset 84, 128 bytes d-string */
             if (ctx->volume_id[0] == '\0')
                 udf_decode_dstring(&sector[84], 128,
@@ -327,9 +327,9 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
              * The FSD long_ad is at a fixed offset in the LVD:
              * ECMA-167: Logical Volume Contents Use at offset 248, 16 bytes long_ad.
              */
-            fsd_ad.length    = udf_le32(&sector[248]);
-            fsd_ad.lba       = udf_le32(&sector[252]);
-            fsd_ad.partition  = udf_le16(&sector[256]);
+            fsd_ad.length    = odfs_le32(&sector[248]);
+            fsd_ad.lba       = odfs_le32(&sector[252]);
+            fsd_ad.partition  = odfs_le16(&sector[256]);
             found_lvd = 1;
             ODFS_INFO(log, ODFS_SUB_UDF,
                        "LVD block size: %" PRIu32 ", FSD at part LBA %" PRIu32,
@@ -343,8 +343,8 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
              * the same physical one through the Metadata File.
              */
             {
-                uint32_t mt_len = udf_le32(&sector[264]);
-                uint32_t n_maps = udf_le32(&sector[268]);
+                uint32_t mt_len = odfs_le32(&sector[264]);
+                uint32_t n_maps = odfs_le32(&sector[268]);
                 uint32_t pm_off = 0;
 
                 if (mt_len > UDF_BLOCK_SIZE - 440u)
@@ -360,7 +360,7 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
 
                     if (pm[0] == 1) {
                         if (!have_part_number) {
-                            part_number = udf_le16(&pm[4]);
+                            part_number = odfs_le16(&pm[4]);
                             have_part_number = 1;
                             ctx->phys_part_ref = (uint16_t)ref;
                         }
@@ -369,14 +369,14 @@ static odfs_err_t udf_mount(odfs_cache_t *cache,
                                              23) == 0;
 
                         if (is_meta || !have_part_number) {
-                            part_number = udf_le16(&pm[38]);
+                            part_number = odfs_le16(&pm[38]);
                             have_part_number = 1;
                         }
                         if (is_meta) {
                             ctx->has_meta_part = 1;
                             ctx->meta_part_ref = (uint16_t)ref;
-                            meta_file_lba = udf_le32(&pm[40]);
-                            meta_mirror_lba = udf_le32(&pm[44]);
+                            meta_file_lba = odfs_le32(&pm[40]);
+                            meta_mirror_lba = odfs_le32(&pm[44]);
                         }
                     }
                     pm_off += pm_len;
@@ -452,8 +452,8 @@ vds_done:
     }
 
     /* root directory ICB: long_ad at FSD offset 400 */
-    ctx->root_icb_lba  = udf_le32(&sector[404]);
-    ctx->root_icb_part = udf_le16(&sector[408]);
+    ctx->root_icb_lba  = odfs_le32(&sector[404]);
+    ctx->root_icb_part = odfs_le16(&sector[408]);
 
     ODFS_INFO(log, ODFS_SUB_UDF,
                "root ICB at part LBA %" PRIu32, ctx->root_icb_lba);
@@ -485,7 +485,7 @@ vds_done:
 
     /* the Modification Time is at 84 in a File Entry and at 92 in an
      * Extended File Entry, which has the Object Size before it */
-    root_out->size = udf_le64(&sector[56]);
+    root_out->size = odfs_le64(&sector[56]);
     udf_parse_timestamp(&sector[tag == UDF_TAG_FE ? 84 : 92],
                         &root_out->mtime);
     root_out->ctime = root_out->mtime;
@@ -554,16 +554,16 @@ static odfs_err_t udf_parse_icb(odfs_cache_t *cache,
     else
         return ODFS_ERR_BAD_FORMAT;
 
-    ea_len = udf_le32(&sector[ad_base - 8]);
-    ad_length = udf_le32(&sector[ad_base - 4]);
+    ea_len = odfs_le32(&sector[ad_base - 8]);
+    ad_length = odfs_le32(&sector[ad_base - 4]);
     if (ea_len > UDF_BLOCK_SIZE - ad_base ||
         ad_length > UDF_BLOCK_SIZE - (ad_base + ea_len))
         return ODFS_ERR_CORRUPT;
 
-    out->data_size  = udf_le64(&sector[56]);
+    out->data_size  = odfs_le64(&sector[56]);
     out->ad_offset  = ad_base + ea_len;
     out->ad_length  = ad_length;
-    out->alloc_type = (uint8_t)(udf_le16(&sector[16 + 18]) & 0x07);
+    out->alloc_type = (uint8_t)(odfs_le16(&sector[16 + 18]) & 0x07);
     out->file_type  = sector[16 + 11];
 
     if (mtime)
@@ -677,11 +677,11 @@ static odfs_err_t udf_ad_next(udf_ad_cursor_t *cur)
         }
 
         ad = &cur->win[cur->pos - cur->win_start];
-        len_field = udf_le32(&ad[0]);
+        len_field = odfs_le32(&ad[0]);
         etype = len_field >> 30;
         elen  = len_field & UDF_EXT_LENGTH_MASK;
-        elba  = udf_le32(&ad[4]); /* LBA field, same offset for short/long */
-        epart = (cur->ad_size == 16) ? udf_le16(&ad[8]) : cur->short_part;
+        elba  = odfs_le32(&ad[4]); /* LBA field, same offset for short/long */
+        epart = (cur->ad_size == 16) ? odfs_le16(&ad[8]) : cur->short_part;
 
         if (etype == UDF_EXT_CONTINUATION) {
             const uint8_t *aed;
@@ -700,7 +700,7 @@ static odfs_err_t udf_ad_next(udf_ad_cursor_t *cur)
             if (udf_tag_id(aed) != UDF_TAG_AED)
                 return ODFS_ERR_CORRUPT;
 
-            alen = udf_le32(&aed[20]); /* Length of Allocation Descriptors */
+            alen = odfs_le32(&aed[20]); /* Length of Allocation Descriptors */
             if (alen > UDF_BLOCK_SIZE - 24u)
                 return ODFS_ERR_CORRUPT;
 
@@ -1134,9 +1134,9 @@ static odfs_err_t udf_walk_fids(udf_context_t *ctx,
         fid.start = offset;
         fid.flags = hdr[18];
         fid.name_len = hdr[19];
-        fid.icb_lba = udf_le32(&hdr[20 + 4]);
-        fid.icb_part = udf_le16(&hdr[20 + 8]);
-        fid.impl_len = udf_le16(&hdr[36]);
+        fid.icb_lba = odfs_le32(&hdr[20 + 4]);
+        fid.icb_part = odfs_le16(&hdr[20 + 8]);
+        fid.impl_len = odfs_le16(&hdr[36]);
         fid.length =
             (38u + fid.impl_len + fid.name_len + 3u) & ~3u;
 

@@ -17,6 +17,7 @@
 
 #include "cdda.h"
 #include "odfs/alloc.h"
+#include "odfs/byteorder.h"
 #include "odfs/cache.h"
 #include "odfs/charset.h"
 #include "odfs/log.h"
@@ -39,34 +40,6 @@
 /* ------------------------------------------------------------------ */
 /* Header generation                                                   */
 /* ------------------------------------------------------------------ */
-
-static void cdda_write_le16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)(v);
-    p[1] = (uint8_t)(v >> 8);
-}
-
-static void cdda_write_le32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v);
-    p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16);
-    p[3] = (uint8_t)(v >> 24);
-}
-
-static void cdda_write_be16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)(v);
-}
-
-static void cdda_write_be32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)(v);
-}
 
 static uint32_t cdda_header_size(cdda_file_format_t format)
 {
@@ -924,18 +897,18 @@ static void cdda_build_wav_header(uint8_t *hdr, uint32_t data_size)
     uint16_t block_align = CDDA_CHANNELS * (CDDA_BITS_PER_SAMPLE / 8);
 
     memcpy(&hdr[0], "RIFF", 4);
-    cdda_write_le32(&hdr[4], 36 + data_size);  /* file size - 8 */
+    odfs_put_le32(&hdr[4], 36 + data_size);  /* file size - 8 */
     memcpy(&hdr[8], "WAVE", 4);
     memcpy(&hdr[12], "fmt ", 4);
-    cdda_write_le32(&hdr[16], 16);              /* fmt chunk size */
-    cdda_write_le16(&hdr[20], 1);               /* PCM format */
-    cdda_write_le16(&hdr[22], CDDA_CHANNELS);
-    cdda_write_le32(&hdr[24], CDDA_SAMPLE_RATE);
-    cdda_write_le32(&hdr[28], byte_rate);
-    cdda_write_le16(&hdr[32], block_align);
-    cdda_write_le16(&hdr[34], CDDA_BITS_PER_SAMPLE);
+    odfs_put_le32(&hdr[16], 16);              /* fmt chunk size */
+    odfs_put_le16(&hdr[20], 1);               /* PCM format */
+    odfs_put_le16(&hdr[22], CDDA_CHANNELS);
+    odfs_put_le32(&hdr[24], CDDA_SAMPLE_RATE);
+    odfs_put_le32(&hdr[28], byte_rate);
+    odfs_put_le16(&hdr[32], block_align);
+    odfs_put_le16(&hdr[34], CDDA_BITS_PER_SAMPLE);
     memcpy(&hdr[36], "data", 4);
-    cdda_write_le32(&hdr[40], data_size);
+    odfs_put_le32(&hdr[40], data_size);
 }
 
 static void cdda_build_aiff_header(uint8_t *hdr, uint32_t data_size)
@@ -947,18 +920,18 @@ static void cdda_build_aiff_header(uint8_t *hdr, uint32_t data_size)
                              (CDDA_CHANNELS * (CDDA_BITS_PER_SAMPLE / 8));
 
     memcpy(&hdr[0], "FORM", 4);
-    cdda_write_be32(&hdr[4], 46 + data_size);
+    odfs_put_be32(&hdr[4], 46 + data_size);
     memcpy(&hdr[8], "AIFF", 4);
     memcpy(&hdr[12], "COMM", 4);
-    cdda_write_be32(&hdr[16], 18);
-    cdda_write_be16(&hdr[20], CDDA_CHANNELS);
-    cdda_write_be32(&hdr[22], sample_frames);
-    cdda_write_be16(&hdr[26], CDDA_BITS_PER_SAMPLE);
+    odfs_put_be32(&hdr[16], 18);
+    odfs_put_be16(&hdr[20], CDDA_CHANNELS);
+    odfs_put_be32(&hdr[22], sample_frames);
+    odfs_put_be16(&hdr[26], CDDA_BITS_PER_SAMPLE);
     memcpy(&hdr[28], rate_44100, sizeof(rate_44100));
     memcpy(&hdr[38], "SSND", 4);
-    cdda_write_be32(&hdr[42], 8 + data_size);
-    cdda_write_be32(&hdr[46], 0);
-    cdda_write_be32(&hdr[50], 0);
+    odfs_put_be32(&hdr[42], 8 + data_size);
+    odfs_put_be32(&hdr[46], 0);
+    odfs_put_be32(&hdr[50], 0);
 }
 
 static void cdda_build_header(cdda_file_format_t format,

@@ -48,9 +48,9 @@ static void hfsp_decode_name(const uint8_t *uname, uint16_t ulen,
  */
 static int hfsp_valid_vh(const uint8_t *vh)
 {
-    uint16_t sig = hfs_be16(&vh[0]);
-    uint16_t version = hfs_be16(&vh[2]);
-    uint32_t block_size = hfs_be32(&vh[40]);
+    uint16_t sig = odfs_be16(&vh[0]);
+    uint16_t version = odfs_be16(&vh[2]);
+    uint32_t block_size = odfs_be32(&vh[40]);
 
     if ((sig != HFSPLUS_SIG && sig != HFSX_SIG) ||
         (version != 4 && version != 5))
@@ -70,11 +70,11 @@ static int hfsp_check_part(odfs_cache_t *cache, uint64_t part_byte, void *ctx)
      * An HFS wrapper: an HFS volume whose MDB points at an HFS+ volume
      * embedded in its allocation blocks (drEmbedExtent).
      */
-    if (hfs_be16(vh) == HFS_MDB_SIG &&
-        hfs_be16(&vh[HFS_MDB_EMBEDSIG]) == HFSPLUS_SIG) {
-        part_byte += (uint64_t)hfs_be16(&vh[HFS_MDB_ALBLST]) * 512 +
-                     (uint64_t)hfs_be16(&vh[HFS_MDB_EMBEDEXT]) *
-                     hfs_be32(&vh[HFS_MDB_ALBLKSIZ]);
+    if (odfs_be16(vh) == HFS_MDB_SIG &&
+        odfs_be16(&vh[HFS_MDB_EMBEDSIG]) == HFSPLUS_SIG) {
+        part_byte += (uint64_t)odfs_be16(&vh[HFS_MDB_ALBLST]) * 512 +
+                     (uint64_t)odfs_be16(&vh[HFS_MDB_EMBEDEXT]) *
+                     odfs_be32(&vh[HFS_MDB_ALBLKSIZ]);
         vh = odfs_hfs_read_block(cache, part_byte + HFSPLUS_VH_OFFSET);
         if (!vh)
             return 0;
@@ -169,7 +169,7 @@ static int hfsp_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
     if (key_len < 8 || data_len < 2)
         return 0;
 
-    rec_type = hfs_be16(data);
+    rec_type = odfs_be16(data);
     if (rec_type == HFS_CAT_DIR) {
         if (data_len < 24)
             return 0;
@@ -180,7 +180,7 @@ static int hfsp_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
         return 0;
     }
 
-    key_namelen = hfs_be16(&key[6]);
+    key_namelen = odfs_be16(&key[6]);
     if (key_namelen == 0 || key_namelen > (key_len - 8) / 2)
         return 0;
 
@@ -190,7 +190,7 @@ static int hfsp_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
      * Finder-invisible entries (finderFlags in userInfo) and the
      * system files of the root folder.
      */
-    if (data_len >= 58 && (hfs_be16(&data[56]) & HFS_FINDER_INVISIBLE))
+    if (data_len >= 58 && (odfs_be16(&data[56]) & HFS_FINDER_INVISIBLE))
         return 0;
     if (dir->extent.lba == HFS_CNID_ROOT_DIR) {
         for (size_t i = 0; i < sizeof(hfsp_root_private) /
@@ -210,7 +210,7 @@ static int hfsp_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
         return 0;
 
     /* folderID or fileID */
-    fnode->id = hfs_be32(&data[8]);
+    fnode->id = odfs_be32(&data[8]);
     if (rec_type == HFS_CAT_DIR) {
         fnode->kind = ODFS_NODE_DIR;
         fnode->extent.lba = fnode->id;
@@ -219,13 +219,13 @@ static int hfsp_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
         if (data_len >= 168) {
             /* data fork: logicalSize(8) clumpSize(4) totalBlocks(4)
                extents[8] at record offset 88 */
-            fnode->size = hfs_be64(&data[88]);
-            fnode->extent.lba = hfs_be32(&data[104]);
+            fnode->size = odfs_be64(&data[88]);
+            fnode->extent.lba = odfs_be32(&data[104]);
             fnode->extent.length =
-                odfs_hfs_extent_bytes(vol, hfs_be32(&data[108]));
+                odfs_hfs_extent_bytes(vol, odfs_be32(&data[108]));
         }
     }
-    odfs_timestamp_from_mac_time(hfs_be32(&data[16]), &fnode->mtime);
+    odfs_timestamp_from_mac_time(odfs_be32(&data[16]), &fnode->mtime);
     fnode->ctime = fnode->mtime;
     return 1;
 }
@@ -246,10 +246,10 @@ static odfs_err_t hfsp_root_thread_cb(const uint8_t *key, size_t key_len,
     (void)key_len;
 
     /* thread record: type(2) reserved(2) parentID(4) namelen(2) name(...) */
-    if (data_len < 10 || hfs_be16(data) != HFS_CAT_DTHREAD)
+    if (data_len < 10 || odfs_be16(data) != HFS_CAT_DTHREAD)
         return ODFS_OK;
 
-    tnlen = hfs_be16(&data[8]);
+    tnlen = odfs_be16(&data[8]);
     if (tnlen > 0 && tnlen <= (data_len - 10) / 2)
         hfsp_decode_name(&data[10], tnlen,
                          vol->volume_name, HFSPLUS_VOLNAME_SIZE);
@@ -301,8 +301,8 @@ static odfs_err_t hfsp_mount(odfs_cache_t *cache,
         odfs_free(vol); return ODFS_ERR_BAD_FORMAT;
     }
 
-    vol->block_size   = hfs_be32(&vh[40]);
-    vol->total_blocks = hfs_be32(&vh[44]);
+    vol->block_size   = odfs_be32(&vh[40]);
+    vol->total_blocks = odfs_be32(&vh[44]);
 
     ODFS_INFO(log, ODFS_SUB_HFSPLUS,
                "HFS+ block size: %" PRIu32 ", total: %" PRIu32,
@@ -312,10 +312,10 @@ static odfs_err_t hfsp_mount(odfs_cache_t *cache,
        (80 bytes each): logicalSize(8) clumpSize(4) totalBlocks(4)
        extents[8] */
     for (int i = 0; i < 8; i++) {
-        vol->ext.extents[i].start_block = hfs_be32(&vh[192 + 16 + i * 8]);
-        vol->ext.extents[i].block_count = hfs_be32(&vh[192 + 20 + i * 8]);
-        vol->cat.extents[i].start_block = hfs_be32(&vh[272 + 16 + i * 8]);
-        vol->cat.extents[i].block_count = hfs_be32(&vh[272 + 20 + i * 8]);
+        vol->ext.extents[i].start_block = odfs_be32(&vh[192 + 16 + i * 8]);
+        vol->ext.extents[i].block_count = odfs_be32(&vh[192 + 20 + i * 8]);
+        vol->cat.extents[i].start_block = odfs_be32(&vh[272 + 16 + i * 8]);
+        vol->cat.extents[i].block_count = odfs_be32(&vh[272 + 20 + i * 8]);
     }
 
     /* read catalog B-Tree header node */
@@ -360,7 +360,7 @@ static odfs_err_t hfsp_mount(odfs_cache_t *cache,
     root_out->extent.lba = HFS_CNID_ROOT_DIR;
     root_out->extent.length = 0;
 
-    odfs_timestamp_from_mac_time(hfs_be32(&vh[20]),
+    odfs_timestamp_from_mac_time(odfs_be32(&vh[20]),
                                  &root_out->mtime);
     root_out->ctime = root_out->mtime;
     vol->root = *root_out;
