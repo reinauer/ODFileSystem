@@ -77,9 +77,11 @@ _memcpy:
 1:	move.l	4(sp),d0
 	rts
 
-/* Source and destination differ in alignment; n > 16. */
+/* Source and destination differ in alignment; n > 16. A build that
+ * may run on a 68000 asks exec whether the CPU allows unaligned long
+ * moves; see ODFS_M68K_UNALIGNED_OK in the Makefile. */
 .Lunaligned:
-#ifndef __mc68020__
+#ifndef ODFS_M68K_UNALIGNED_OK
 	move.l	4.w,d1
 	exg	d1,a0
 	btst	#AFB_68020,AttnFlags+1(a0)
