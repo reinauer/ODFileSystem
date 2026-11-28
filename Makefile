@@ -169,7 +169,16 @@ LIBS           = -lc -lgcc
 HANDLER_LDFLAGS = -nostartfiles -static -Wl,-u,_start
 HANDLER_LIBS   = -nostdlib -lgcc
 else
-AMIGA_CPUFLAGS ?= -m68000 -mtune=68020-60 -msoft-float
+# Tuned for the 68000 itself: the 68020 build serves the faster CPUs, and
+# -mtune=68020-60 picks clr.l, cmpi.l, long shifts and mulu that cost a
+# 68000 more.
+AMIGA_CPUFLAGS ?= -m68000 -msoft-float
+# Except handler_main.c, which holds the packet loop and the streaming
+# read path. Tuned for the 68000, they cost a 68040 one E-clock tick per
+# Read() (-0.85% sequential read in CDBench); tuned for the 68020-60,
+# they cost a 68000 nothing measurable. The 68020 build and the
+# LTO-linked ROM profile leave this empty.
+AMIGA_LOOP_CPUFLAGS ?= -mtune=68020-60
 AMIGA_SYSFLAGS ?= -noixemul
 # Use register arguments inside the OS3 handler, including the ROM profile.
 # Keep this on both compilation and linking for LTO. OS entry points use
@@ -210,8 +219,8 @@ AMIGA_020_BUILD  = build/amiga-020
 # the handler both faster and smaller than the 68000 build.
 # ODFS_M68K_UNALIGNED_OK lets the code use word and long accesses at odd
 # addresses. GCC cannot tell us: its __mc680x0__ macros follow -mtune,
-# not -m, so the 68000 build (-m68000 -mtune=68020-60) defines
-# __mc68020__ too. Leave it out of any build that may run on a 68000.
+# not -m, so -m68000 -mtune=68020-60 defines __mc68020__ too. Leave it
+# out of any build that may run on a 68000.
 AMIGA_020_CPUFLAGS ?= -m68020 -msoft-float -DODFS_M68K_UNALIGNED_OK
 
 # ---- shared source lists ----
@@ -365,6 +374,7 @@ amiga-020:
 	@$(MAKE) --no-print-directory \
 		AMIGA_BUILD=$(AMIGA_020_BUILD) \
 		AMIGA_CPUFLAGS="$(AMIGA_020_CPUFLAGS)" \
+		AMIGA_LOOP_CPUFLAGS= \
 		SIZE_LIMIT_DESC="release Amiga 68020 handler" \
 		amiga
 
@@ -465,6 +475,7 @@ rom:
 		AMIGA_BUILD=$(ROM_BUILD) \
 		AMIGA_OPT=-Os \
 		LTO="$(ROM_LTO)" \
+		AMIGA_LOOP_CPUFLAGS= \
 		AMIGA_AR=$(AMIGA_TOOL_PREFIX)-gcc-ar \
 		CPPFLAGS="$(CPPFLAGS) -DODFS_PROFILE_ROM" \
 		AMIGA_SIZE_LIMIT=$(ROM_SIZE_LIMIT) \
@@ -483,6 +494,7 @@ rom-test:
 		AMIGA_BUILD=$(ROM_TEST_BUILD) \
 		AMIGA_OPT=-Os \
 		LTO="$(ROM_LTO)" \
+		AMIGA_LOOP_CPUFLAGS= \
 		AMIGA_AR=$(AMIGA_TOOL_PREFIX)-gcc-ar \
 		CPPFLAGS="$(CPPFLAGS) -DODFS_PROFILE_ROM" \
 		ENFORCE_SIZE_LIMITS=0 \
@@ -616,7 +628,9 @@ $(AMIGA_BUILD)/libodfs.a: $(AMIGA_LIB_OBJS)
 $(AMIGA_BUILD)/%.o: %.c Makefile
 	@mkdir -p $(@D)
 	@echo "  CC    $<"
-	@$(CC) $(CPPFLAGS) $(AMIGA_INCLUDES) $(CFLAGS) $(AMIGA_ABIFLAGS) -c -o $@ $<
+	@$(CC) $(CPPFLAGS) $(AMIGA_INCLUDES) $(CFLAGS) $(AMIGA_ABIFLAGS) $(OBJ_CPUFLAGS) -c -o $@ $<
+
+$(AMIGA_BUILD)/platform/amiga/handler_main.o: OBJ_CPUFLAGS = $(AMIGA_LOOP_CPUFLAGS)
 
 # ---- Amiga assembly ----
 
