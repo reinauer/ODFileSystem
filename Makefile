@@ -208,7 +208,11 @@ AMIGA_020_BUILD  = build/amiga-020
 
 # 68020 release variant: hardware mul/div and 020 addressing modes make
 # the handler both faster and smaller than the 68000 build.
-AMIGA_020_CPUFLAGS ?= -m68020 -msoft-float
+# ODFS_M68K_UNALIGNED_OK lets the code use word and long accesses at odd
+# addresses. GCC cannot tell us: its __mc680x0__ macros follow -mtune,
+# not -m, so the 68000 build (-m68000 -mtune=68020-60) defines
+# __mc68020__ too. Leave it out of any build that may run on a 68000.
+AMIGA_020_CPUFLAGS ?= -m68020 -msoft-float -DODFS_M68K_UNALIGNED_OK
 
 # ---- shared source lists ----
 
