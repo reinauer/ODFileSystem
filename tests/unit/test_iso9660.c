@@ -12,32 +12,6 @@
 
 #include <string.h>
 
-/* ---- endian / field helpers ---- */
-
-TEST(iso_read_le16_basic)
-{
-    uint8_t buf[] = { 0x34, 0x12, 0x12, 0x34 };
-    ASSERT_EQ(iso_read_le16(buf), 0x1234);
-}
-
-TEST(iso_read_le32_basic)
-{
-    uint8_t buf[] = { 0x78, 0x56, 0x34, 0x12, 0x12, 0x34, 0x56, 0x78 };
-    ASSERT_EQ(iso_read_le32(buf), 0x12345678);
-}
-
-TEST(iso_read_le32_zero)
-{
-    uint8_t buf[8] = { 0 };
-    ASSERT_EQ(iso_read_le32(buf), 0);
-}
-
-TEST(iso_read_le32_max)
-{
-    uint8_t buf[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
-    ASSERT_EQ(iso_read_le32(buf), 0xFFFFFFFF);
-}
-
 /* ---- PVD signature recognition ---- */
 
 TEST(iso_pvd_signature)

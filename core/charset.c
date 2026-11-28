@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include "odfs/byteorder.h"
 #include "odfs/charset.h"
 #include <string.h>
 
@@ -58,7 +59,7 @@ odfs_err_t odfs_ucs2be_to_utf8(const uint8_t *src, size_t src_len,
         return ODFS_ERR_INVAL;
 
     for (si = 0; si + 1 < src_len; si += 2) {
-        uint16_t u1 = (uint16_t)(((uint16_t)src[si] << 8) | src[si + 1]);
+        uint16_t u1 = odfs_be16(&src[si]);
         uint32_t cp = u1;
 
         if (u1 == 0)
@@ -69,8 +70,7 @@ odfs_err_t odfs_ucs2be_to_utf8(const uint8_t *src, size_t src_len,
              * point; any other surrogate stands for nothing */
             cp = ODFS_CHAR_REPLACEMENT;
             if (u1 <= 0xDBFFu && si + 3 < src_len) {
-                uint16_t u2 = (uint16_t)(((uint16_t)src[si + 2] << 8) |
-                                         src[si + 3]);
+                uint16_t u2 = odfs_be16(&src[si + 2]);
 
                 if (u2 >= 0xDC00u && u2 <= 0xDFFFu) {
                     cp = 0x10000u + (((uint32_t)(u1 - 0xD800u) << 10) |

@@ -10,6 +10,7 @@
 #define ODFS_HFS_COMMON_H
 
 #include "odfs/backend.h"
+#include "odfs/byteorder.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,24 +37,6 @@
 /* ---- special CNIDs ---- */
 
 #define HFS_CNID_ROOT_DIR 2   /* root directory ID */
-
-/* ---- big-endian helpers ---- */
-
-static inline uint16_t hfs_be16(const uint8_t *p)
-{
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
-static inline uint32_t hfs_be32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8)  | p[3];
-}
-
-static inline uint64_t hfs_be64(const uint8_t *p)
-{
-    return ((uint64_t)hfs_be32(p) << 32) | hfs_be32(p + 4);
-}
 
 /* ---- extents and B-trees ---- */
 

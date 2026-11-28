@@ -7,6 +7,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
 
+#include "odfs/byteorder.h"
 #include "odfs/media.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -292,8 +293,7 @@ static int host_riff_data_range(FILE *fp, uint64_t file_size,
 
         if (fread(chdr, 1, sizeof(chdr), fp) != sizeof(chdr))
             return 0;
-        csize = (uint32_t)chdr[4] | ((uint32_t)chdr[5] << 8) |
-                ((uint32_t)chdr[6] << 16) | ((uint32_t)chdr[7] << 24);
+        csize = odfs_le32(&chdr[4]);
         pos = ftello(fp);
         if (pos < 0)
             return 0;

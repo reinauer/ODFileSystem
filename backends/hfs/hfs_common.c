@@ -75,14 +75,14 @@ int odfs_hfs_scan_apm(odfs_cache_t *cache, uint32_t session_start,
         const uint8_t *pm = odfs_hfs_read_block(cache, base + i * 512u);
         uint64_t part_byte;
 
-        if (!pm || hfs_be16(pm) != HFS_APM_SIG)
+        if (!pm || odfs_be16(pm) != HFS_APM_SIG)
             break;
         if (i == 1)
-            count = hfs_be32(&pm[4]);     /* pmMapBlkCnt */
+            count = odfs_be32(&pm[4]);     /* pmMapBlkCnt */
         if (memcmp(&pm[48], "Apple_HFS", 9) != 0)   /* pmPartType */
             continue;
 
-        part_byte = base + (uint64_t)hfs_be32(&pm[8]) * 512;   /* pmPyPartStart */
+        part_byte = base + (uint64_t)odfs_be32(&pm[8]) * 512;   /* pmPyPartStart */
         if (check(cache, part_byte, ctx))
             return 1;
     }
@@ -159,7 +159,7 @@ static uint32_t hfs_rec_offset(const uint8_t *node, uint32_t node_size,
                                uint32_t rec_idx)
 {
     /* offset table is at end of node, growing backward: 2 bytes per entry */
-    return hfs_be16(&node[node_size - 2u * (rec_idx + 1u)]);
+    return odfs_be16(&node[node_size - 2u * (rec_idx + 1u)]);
 }
 
 /*
@@ -175,7 +175,7 @@ static int hfs_read_record_count(const uint8_t *node, uint32_t node_size,
     if (node_size < 14)
         return 0;
 
-    nrecs = hfs_be16(&node[10]);
+    nrecs = odfs_be16(&node[10]);
     if (((uint32_t)nrecs + 1u) * 2u + 14u > node_size)
         return 0;
 
@@ -186,7 +186,7 @@ static int hfs_read_record_count(const uint8_t *node, uint32_t node_size,
 
 static uint32_t hfs_key_length(const hfs_volume_t *vol, const uint8_t *key)
 {
-    return vol->hfsplus ? 2u + hfs_be16(key) : 1u + key[0];
+    return vol->hfsplus ? 2u + odfs_be16(key) : 1u + key[0];
 }
 
 odfs_err_t odfs_hfs_init_btree(const hfs_volume_t *vol, hfs_btree_t *tree,
@@ -203,9 +203,9 @@ odfs_err_t odfs_hfs_init_btree(const hfs_volume_t *vol, hfs_btree_t *tree,
     if (hdr[8] != HFS_NODE_HEADER)
         return ODFS_ERR_BAD_FORMAT;
 
-    tree->root_node = hfs_be32(&hdr[16]);
-    tree->node_size = hfs_be16(&hdr[32]);
-    tree->total_nodes = hfs_be32(&hdr[36]);
+    tree->root_node = odfs_be32(&hdr[16]);
+    tree->node_size = odfs_be16(&hdr[32]);
+    tree->total_nodes = odfs_be32(&hdr[36]);
 
     if (tree->node_size < 14 || tree->node_size > 32768)
         return ODFS_ERR_BAD_FORMAT;
@@ -291,8 +291,8 @@ odfs_err_t odfs_hfs_walk_catalog(const hfs_volume_t *vol,
             if (ptr_off + 4 > limit)
                 break;
 
-            key_parent = hfs_be32(&node[off + 2]);
-            ptr = hfs_be32(&node[ptr_off]);
+            key_parent = odfs_be32(&node[off + 2]);
+            ptr = odfs_be32(&node[ptr_off]);
 
             /* a directory's records can start in the child before the
              * first key naming it */
@@ -331,7 +331,7 @@ odfs_err_t odfs_hfs_walk_catalog(const hfs_volume_t *vol,
             if (key_len < 6 || key_len > limit - off)
                 continue;
 
-            key_parent = hfs_be32(&node[off + 2]);
+            key_parent = odfs_be32(&node[off + 2]);
             if (key_parent < parent_cnid)
                 continue;
             if (key_parent > parent_cnid)
@@ -354,7 +354,7 @@ odfs_err_t odfs_hfs_walk_catalog(const hfs_volume_t *vol,
 
         /* follow forward link to next leaf */
         prev_node = cur_node;
-        cur_node = hfs_be32(&node[0]);
+        cur_node = odfs_be32(&node[0]);
         if (cur_node == 0)
             return ODFS_OK;
         if (++steps >= tree->total_nodes)
@@ -365,7 +365,7 @@ odfs_err_t odfs_hfs_walk_catalog(const hfs_volume_t *vol,
             return err;
         /* the leaf chain is doubly linked; a self-link or a jump out of
          * the chain shows up as a back link that does not match */
-        if (hfs_be32(&node[4]) != prev_node)
+        if (odfs_be32(&node[4]) != prev_node)
             return ODFS_ERR_CORRUPT;
     }
 }
@@ -486,21 +486,21 @@ static odfs_err_t hfs_inline_ext_cb(const uint8_t *key, size_t key_len,
 
     if (ie->hfsplus) {
         /* fileID at 8, data fork extents at 104 */
-        if (data_len < 168 || hfs_be16(data) != HFS_CAT_FILE ||
-            hfs_be32(&data[8]) != ie->file_id)
+        if (data_len < 168 || odfs_be16(data) != HFS_CAT_FILE ||
+            odfs_be32(&data[8]) != ie->file_id)
             return ODFS_OK;
         for (int i = 0; i < 8; i++) {
-            ie->exts[i].start_block = hfs_be32(&data[104 + i * 8]);
-            ie->exts[i].block_count = hfs_be32(&data[108 + i * 8]);
+            ie->exts[i].start_block = odfs_be32(&data[104 + i * 8]);
+            ie->exts[i].block_count = odfs_be32(&data[108 + i * 8]);
         }
     } else {
         /* filFlNum at 20, filExtRec at 74 */
         if (data_len < 86 || data[0] != HFS_CAT_FILE ||
-            hfs_be32(&data[20]) != ie->file_id)
+            odfs_be32(&data[20]) != ie->file_id)
             return ODFS_OK;
         for (int i = 0; i < 3; i++) {
-            ie->exts[i].start_block = hfs_be16(&data[74 + i * 4]);
-            ie->exts[i].block_count = hfs_be16(&data[76 + i * 4]);
+            ie->exts[i].start_block = odfs_be16(&data[74 + i * 4]);
+            ie->exts[i].block_count = odfs_be16(&data[76 + i * 4]);
         }
     }
 
@@ -580,9 +580,9 @@ static odfs_err_t hfs_find_overflow(const hfs_volume_t *vol,
 
             if (off < 14 || off + min_key > limit)
                 break;
-            id = hfs_be32(&node[off + id_off]);
-            start = vol->hfsplus ? hfs_be32(&node[off + 8])
-                                 : hfs_be16(&node[off + 6]);
+            id = odfs_be32(&node[off + id_off]);
+            start = vol->hfsplus ? odfs_be32(&node[off + 8])
+                                 : odfs_be16(&node[off + 6]);
             if (id > file_id ||
                 (id == file_id &&
                  (node[off + fork_off] != 0 ||
@@ -601,11 +601,11 @@ static odfs_err_t hfs_find_overflow(const hfs_volume_t *vol,
         if (node[8] == HFS_NODE_INDEX) {
             if (ptr_off < best + min_key || ptr_off + 4 > limit)
                 return ODFS_ERR_CORRUPT;
-            cur_node = hfs_be32(&node[ptr_off]);
+            cur_node = odfs_be32(&node[ptr_off]);
             continue;
         }
 
-        if (hfs_be32(&node[best + id_off]) != file_id ||
+        if (odfs_be32(&node[best + id_off]) != file_id ||
             node[best + fork_off] != 0 || ptr_off < best + min_key ||
             ptr_off + (vol->hfsplus ? 64u : 12u) > limit)
             return ODFS_ERR_CORRUPT;
@@ -614,9 +614,9 @@ static odfs_err_t hfs_find_overflow(const hfs_volume_t *vol,
         for (uint32_t i = 0; i < (vol->hfsplus ? 8u : 3u); i++) {
             const uint8_t *e = &node[ptr_off + i * (vol->hfsplus ? 8u : 4u)];
 
-            exts[i].start_block = vol->hfsplus ? hfs_be32(e) : hfs_be16(e);
-            exts[i].block_count = vol->hfsplus ? hfs_be32(e + 4)
-                                               : hfs_be16(e + 2);
+            exts[i].start_block = vol->hfsplus ? odfs_be32(e) : odfs_be16(e);
+            exts[i].block_count = vol->hfsplus ? odfs_be32(e + 4)
+                                               : odfs_be16(e + 2);
         }
         *base = (uint64_t)best_start * vol->block_size;
         return ODFS_OK;
@@ -806,14 +806,14 @@ static odfs_err_t hfs_thread_cb(const uint8_t *key, size_t key_len,
 
     if (info->hfsplus) {
         /* type(2) reserved(2) parentID(4) nodeName */
-        if (data_len < 8 || hfs_be16(data) != HFS_CAT_DTHREAD)
+        if (data_len < 8 || odfs_be16(data) != HFS_CAT_DTHREAD)
             return ODFS_OK;
-        info->parent_cnid = hfs_be32(&data[4]);
+        info->parent_cnid = odfs_be32(&data[4]);
     } else {
         /* type(1) reserved(1) reserved(8) parentID(4) nodeName */
         if (data_len < 14 || data[0] != HFS_CAT_DTHREAD)
             return ODFS_OK;
-        info->parent_cnid = hfs_be32(&data[10]);
+        info->parent_cnid = odfs_be32(&data[10]);
     }
 
     info->found = 1;

@@ -62,7 +62,7 @@ static void iso_read_dot_size(odfs_cache_t *cache, uint32_t lba,
 
     if (odfs_cache_read(cache, lba, &sector) == ODFS_OK &&
         sector[ISO_DR_LENGTH] >= 34)
-        *size_out = iso_read_le32(&sector[ISO_DR_DATA_LENGTH]);
+        *size_out = odfs_le32(&sector[ISO_DR_DATA_LENGTH]);
 }
 
 static void iso_apply_rr(odfs_node_t *node, const rr_info_t *rr,
@@ -119,7 +119,7 @@ static void iso_apply_rr(odfs_node_t *node, const rr_info_t *rr,
  */
 static inline uint32_t iso_rec_lba(const uint8_t *rec)
 {
-    return iso_read_le32(&rec[ISO_DR_EXTENT_LBA]) + rec[ISO_DR_EXT_ATTR_LENGTH];
+    return odfs_le32(&rec[ISO_DR_EXTENT_LBA]) + rec[ISO_DR_EXT_ATTR_LENGTH];
 }
 
 /*
@@ -205,7 +205,7 @@ static int iso_parse_dir_record(const uint8_t *data, size_t avail,
     if (!iso_blk_to_sector(ctx, &lba))
         return -(int)rec_len;
     node->extent.lba    = lba + ctx->session_start;
-    node->extent.length = iso_read_le32(&data[ISO_DR_DATA_LENGTH]);
+    node->extent.length = odfs_le32(&data[ISO_DR_DATA_LENGTH]);
     node->size          = node->extent.length;
 
     /* flags */
@@ -371,9 +371,9 @@ odfs_err_t odfs_iso_mount_vd(odfs_cache_t *cache,
     }
 
     ctx->pvd.volume_space_size =
-        iso_read_le32(&sector[ISO_PVD_VOLUME_SPACE_SIZE + hs_off]);
+        odfs_le32(&sector[ISO_PVD_VOLUME_SPACE_SIZE + hs_off]);
     ctx->pvd.logical_block_size =
-        iso_read_le16(&sector[ISO_PVD_LOGICAL_BLK_SIZE + hs_off]);
+        odfs_le16(&sector[ISO_PVD_LOGICAL_BLK_SIZE + hs_off]);
     root_rec = &sector[ISO_IS_HS(ctx) ? HS_PVD_ROOT_DIR_RECORD
                                       : ISO_PVD_ROOT_DIR_RECORD];
 
@@ -390,7 +390,7 @@ odfs_err_t odfs_iso_mount_vd(odfs_cache_t *cache,
 
     /* extent and length offsets inside the record match in both variants */
     ctx->pvd.root_dir_lba  = iso_rec_lba(root_rec);
-    ctx->pvd.root_dir_size = iso_read_le32(&root_rec[ISO_DR_DATA_LENGTH]);
+    ctx->pvd.root_dir_size = odfs_le32(&root_rec[ISO_DR_DATA_LENGTH]);
     if (!iso_blk_to_sector(ctx, &ctx->pvd.root_dir_lba)) {
         ODFS_WARN(log, ODFS_SUB_ISO, "root directory not sector-aligned");
         odfs_free(ctx);
@@ -947,7 +947,7 @@ static odfs_err_t iso_read_parent_extent(const iso_context_t *ctx,
     if (!iso_blk_to_sector(ctx, &lba))
         return ODFS_ERR_BAD_FORMAT;
     *parent_lba_out  = lba + ctx->session_start;
-    *parent_size_out = iso_read_le32(&dotdot_rec[ISO_DR_DATA_LENGTH]);
+    *parent_size_out = odfs_le32(&dotdot_rec[ISO_DR_DATA_LENGTH]);
 
 #if ODFS_FEATURE_ROCK_RIDGE
     if (ctx->has_rock_ridge && dotdot_rec[ISO_DR_LENGTH] > 34) {
@@ -1027,7 +1027,7 @@ odfs_err_t odfs_iso_merge_multi_extent(const iso_context_t *ctx,
         }
 
         part_lba = iso_rec_lba(rec);
-        part_len = iso_read_le32(&rec[ISO_DR_DATA_LENGTH]);
+        part_len = odfs_le32(&rec[ISO_DR_DATA_LENGTH]);
 
         /* A part continues the byte stream only if the merged length so
          * far is sector-aligned and the part starts in the next sector. */

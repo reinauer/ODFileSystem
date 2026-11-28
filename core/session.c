@@ -10,6 +10,7 @@
  */
 
 #include "odfs/api.h"
+#include "odfs/byteorder.h"
 #include "odfs/media.h"
 #include "odfs/log.h"
 #include "odfs/config.h"
@@ -148,10 +149,7 @@ odfs_err_t odfs_find_last_session_toc(odfs_media_t *media,
                     best_lba = session_start;
 
                 /* read volume space size to jump past this session */
-                uint32_t vol_size = (uint32_t)buf[80] |
-                                   ((uint32_t)buf[81] << 8) |
-                                   ((uint32_t)buf[82] << 16) |
-                                   ((uint32_t)buf[83] << 24);
+                uint32_t vol_size = odfs_le32(&buf[80]);
                 /* the next PVD is at lba + vol_size; compare without
                  * forming the sum, which can wrap back to an earlier
                  * session and loop forever */

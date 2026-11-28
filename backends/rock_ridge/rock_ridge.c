@@ -21,12 +21,7 @@
 
 static inline uint16_t rr_sig(const uint8_t *p)
 {
-    return (uint16_t)((p[0] << 8) | p[1]);
-}
-
-static inline uint32_t rr_read_le32(const uint8_t *p)
-{
-    return iso_read_le32(p);
+    return odfs_be16(p);
 }
 
 static void rr_parse_as(const uint8_t *entry, size_t entry_len, rr_info_t *info)
@@ -168,9 +163,9 @@ typedef struct rr_state {
 /* note the continuation area of CE entry e in *st; 0 if out of bounds */
 static int rr_set_ce(const uint8_t *e, rr_state_t *st)
 {
-    uint32_t lba = rr_read_le32(&e[4]);
-    uint32_t off = rr_read_le32(&e[12]);
-    uint32_t len = rr_read_le32(&e[20]);
+    uint32_t lba = odfs_le32(&e[4]);
+    uint32_t off = odfs_le32(&e[12]);
+    uint32_t len = odfs_le32(&e[20]);
 
     if (off >= ISO_SECTOR_SIZE)
         return 0;
@@ -246,7 +241,7 @@ static int rr_parse_entries(const uint8_t *sua, size_t sua_len,
 
         case RR_SIG_PX:
             if (len >= 36) {
-                info->mode   = rr_read_le32(&sua[pos + 4]);
+                info->mode   = odfs_le32(&sua[pos + 4]);
                 info->has_posix = 1;
             }
             break;
@@ -363,7 +358,7 @@ static int rr_parse_entries(const uint8_t *sua, size_t sua_len,
 
         case RR_SIG_CL:
             if (len >= 12) {
-                info->child_link_lba = rr_read_le32(&sua[pos + 4]);
+                info->child_link_lba = odfs_le32(&sua[pos + 4]);
                 info->has_child_link = 1;
             }
             break;
@@ -456,7 +451,7 @@ int rr_find_parent_link(const uint8_t *sua, size_t sua_len, int skip,
             if (len < 4 || pos + len > sua_len || sig == RR_SIG_ST)
                 break;
             if (sig == RR_SIG_PL && len >= 12) {
-                *lba_out = rr_read_le32(&sua[pos + 4]);
+                *lba_out = odfs_le32(&sua[pos + 4]);
                 return 1;
             }
             if (sig == RR_SIG_CE && len >= 28 && rr_set_ce(&sua[pos], &st))

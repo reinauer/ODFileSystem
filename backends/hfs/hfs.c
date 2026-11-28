@@ -44,7 +44,7 @@ static int hfs_check_part(odfs_cache_t *cache, uint64_t part_byte, void *ctx)
 {
     const uint8_t *mdb = odfs_hfs_read_block(cache, part_byte + 1024);
 
-    if (!mdb || hfs_be16(mdb) != HFS_MDB_SIG)
+    if (!mdb || odfs_be16(mdb) != HFS_MDB_SIG)
         return 0;
     *(uint64_t *)ctx = part_byte;
     return 1;
@@ -96,10 +96,10 @@ static int hfs_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
     /* hide what the Finder hides: fdFlags of a file's FInfo, frFlags
      * of a directory's DInfo */
     if (rec_type == HFS_CAT_FILE && data_len >= 14 &&
-        (hfs_be16(&data[12]) & HFS_FINDER_INVISIBLE))
+        (odfs_be16(&data[12]) & HFS_FINDER_INVISIBLE))
         return 0;
     if (rec_type == HFS_CAT_DIR && data_len >= 32 &&
-        (hfs_be16(&data[30]) & HFS_FINDER_INVISIBLE))
+        (odfs_be16(&data[30]) & HFS_FINDER_INVISIBLE))
         return 0;
 
     memset(node, 0, sizeof(*node));
@@ -117,20 +117,20 @@ static int hfs_parse_entry(const hfs_volume_t *vol, const odfs_node_t *dir,
 
     if (rec_type == HFS_CAT_DIR && data_len >= 22) {
         node->kind = ODFS_NODE_DIR;
-        node->id = hfs_be32(&data[6]);         /* dirDirID */
+        node->id = odfs_be32(&data[6]);         /* dirDirID */
         node->extent.lba = node->id;           /* store CNID for readdir */
-        odfs_timestamp_from_mac_time(hfs_be32(&data[14]), &node->mtime);
+        odfs_timestamp_from_mac_time(odfs_be32(&data[14]), &node->mtime);
     } else if (rec_type == HFS_CAT_FILE && data_len >= 52) {
         node->kind = ODFS_NODE_FILE;
-        node->id = hfs_be32(&data[20]);   /* filFlNum */
-        node->size = hfs_be32(&data[26]); /* data fork logical length */
+        node->id = odfs_be32(&data[20]);   /* filFlNum */
+        node->size = odfs_be32(&data[26]); /* data fork logical length */
         /* data fork first extent: at offset 74 in file record */
         if (data_len >= 78) {
-            node->extent.lba = hfs_be16(&data[74]); /* first extent start AB */
+            node->extent.lba = odfs_be16(&data[74]); /* first extent start AB */
             node->extent.length =
-                odfs_hfs_extent_bytes(vol, hfs_be16(&data[76]));
+                odfs_hfs_extent_bytes(vol, odfs_be16(&data[76]));
         }
-        odfs_timestamp_from_mac_time(hfs_be32(&data[48]), &node->mtime);
+        odfs_timestamp_from_mac_time(odfs_be32(&data[48]), &node->mtime);
     }
     node->ctime = node->mtime;
     return 1;
@@ -168,9 +168,9 @@ static odfs_err_t hfs_mount(odfs_cache_t *cache,
     }
 
     /* parse MDB */
-    vol->total_blocks = hfs_be16(&mdb[HFS_MDB_NMALBLKS]);
-    vol->block_size = hfs_be32(&mdb[HFS_MDB_ALBLKSIZ]);
-    vol->alloc_base = vol_byte + (uint64_t)hfs_be16(&mdb[HFS_MDB_ALBLST]) * 512;
+    vol->total_blocks = odfs_be16(&mdb[HFS_MDB_NMALBLKS]);
+    vol->block_size = odfs_be32(&mdb[HFS_MDB_ALBLKSIZ]);
+    vol->alloc_base = vol_byte + (uint64_t)odfs_be16(&mdb[HFS_MDB_ALBLST]) * 512;
 
     uint8_t vnamelen = mdb[HFS_MDB_VOLNAMELEN];
     if (vnamelen > 27) vnamelen = 27;
@@ -178,14 +178,14 @@ static odfs_err_t hfs_mount(odfs_cache_t *cache,
                      vol->volume_name, HFS_VOLNAME_SIZE);
 
     for (int i = 0; i < 3; i++) {
-        vol->cat.extents[i].start_block = hfs_be16(&mdb[HFS_MDB_CTEXTREC + i * 4]);
-        vol->cat.extents[i].block_count = hfs_be16(&mdb[HFS_MDB_CTEXTREC + i * 4 + 2]);
-        vol->ext.extents[i].start_block = hfs_be16(&mdb[HFS_MDB_XTEXTREC + i * 4]);
-        vol->ext.extents[i].block_count = hfs_be16(&mdb[HFS_MDB_XTEXTREC + i * 4 + 2]);
+        vol->cat.extents[i].start_block = odfs_be16(&mdb[HFS_MDB_CTEXTREC + i * 4]);
+        vol->cat.extents[i].block_count = odfs_be16(&mdb[HFS_MDB_CTEXTREC + i * 4 + 2]);
+        vol->ext.extents[i].start_block = odfs_be16(&mdb[HFS_MDB_XTEXTREC + i * 4]);
+        vol->ext.extents[i].block_count = odfs_be16(&mdb[HFS_MDB_XTEXTREC + i * 4 + 2]);
     }
 
     /* MDB modification date for root timestamp */
-    mtime = hfs_be32(&mdb[HFS_MDB_LSMOD]);
+    mtime = odfs_be32(&mdb[HFS_MDB_LSMOD]);
 
     ODFS_INFO(log, ODFS_SUB_HFS,
                "volume: \"%s\", alloc blocks: %" PRIu32 ", block size: %" PRIu32,
