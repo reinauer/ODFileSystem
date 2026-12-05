@@ -71,14 +71,17 @@ int odfs_hfs_scan_apm(odfs_cache_t *cache, uint32_t session_start,
     uint64_t base = (uint64_t)session_start * 2048;
     uint32_t count = 1;
 
-    for (uint32_t i = 1; i <= count && i <= 64; i++) {
+    for (uint32_t i = 1; i <= count; i++) {
         const uint8_t *pm = odfs_hfs_read_block(cache, base + i * 512u);
         uint64_t part_byte;
 
         if (!pm || odfs_be16(pm) != HFS_APM_SIG)
             break;
-        if (i == 1)
+        if (i == 1) {
             count = odfs_be32(&pm[4]);     /* pmMapBlkCnt */
+            if (count > 64)
+                count = 64;
+        }
         if (memcmp(&pm[48], "Apple_HFS", 9) != 0)   /* pmPartType */
             continue;
 
