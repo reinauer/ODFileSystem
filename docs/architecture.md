@@ -1,5 +1,25 @@
 # Architecture Overview
 
+```mermaid
+graph TD
+    DOS["AmigaDOS packets"] --> H["Handler<br/>platform/amiga (OS3, OS4, AROS)"]
+    TOOLS["Host tools and tests<br/>tools/img*, tests/"] --> API
+    H --> API["Public API and mount engine<br/>core/mount.c: probing, namefix, directory cache"]
+    API --> SES["Session and TOC discovery<br/>core/session.c"]
+    API --> BE["Backends<br/>ISO 9660, Rock Ridge, Joliet, UDF, HFS, HFS+, CDDA"]
+    BE --> CACHE["Block cache<br/>core/cache_block.c"]
+    BE -->|"CDDA audio, CD-TEXT"| MEDIA
+    SES --> MEDIA
+    CACHE --> MEDIA["Media interface<br/>odfs_media_t"]
+    MEDIA --> AMEDIA["Amiga device I/O<br/>TD64, NSD, HD_SCSICMD"]
+    MEDIA --> HMEDIA["Image files<br/>platform/host/file_media.c (.iso, .cue/.bin)"]
+```
+
+Only the handler and the Amiga device I/O are Amiga code. Everything from
+the public API down to `odfs_media_t` is portable C that builds on the host,
+so the unit, golden, malformed-image and fuzz tests exercise the same parser
+and cache code the handler runs, against image files instead of a drive.
+
 ## Layers
 
 ### A. AmigaDOS Handler Frontend
