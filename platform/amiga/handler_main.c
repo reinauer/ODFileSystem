@@ -4921,9 +4921,12 @@ static odfs_err_t exall_cb(const odfs_node_t *entry, void *ctx)
         return ODFS_ERR_EOF;
     }
 
+    /* The ExAll autodoc calls the hook with A1 = the ExAllData and
+     * A2 = a pointer to the type longword. CallHookPkt() passes its
+     * object in A2 and its message in A1, so the type goes first. */
     if (ec->control->eac_MatchFunc &&
-        !odfs_amiga_call_hook_pkt(ec->control->eac_MatchFunc, slot,
-                                  &ec->data)) {
+        !odfs_amiga_call_hook_pkt(ec->control->eac_MatchFunc, &ec->data,
+                                  slot)) {
         ec->cursor = cursor_before;
         ec->remaining = remaining_before;
         return ODFS_OK;
