@@ -3728,8 +3728,13 @@ read_object_general(handler_global_t *g, odfs_fh_t *fh, void *buf,
 #else
     err = read_file_node(g, fh_node(fh), fh->pos, buf, &actual);
 #endif
+    /* A file whose data cannot be read here, such as an audio track
+     * on a drive without an audio read command, is not an unknown
+     * packet: say "not implemented" instead of the mapping's
+     * ERROR_ACTION_NOT_KNOWN. */
     if (err != ODFS_OK && actual == 0 && pre == 0)
-        return odfs_err_to_dos(err);
+        return err == ODFS_ERR_UNSUPPORTED ? ERROR_NOT_IMPLEMENTED :
+                                             odfs_err_to_dos(err);
 
     fh->pos += actual;
     *actual_out = (LONG)(pre + actual);
