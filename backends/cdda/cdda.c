@@ -1280,8 +1280,9 @@ static odfs_err_t cdda_read(void *backend_ctx,
     }
 
     /*
-     * Audio data: read via SCSI Read CD (0xBE). Any failure is returned
-     * to the caller; do not mask it by synthesizing silence.
+     * Audio data: read from the drive through the media read_audio
+     * op. Any failure is returned to the caller; do not mask it by
+     * synthesizing silence.
      */
     while (done < want) {
         uint64_t audio_pos64 = (offset + done) - header_size;
