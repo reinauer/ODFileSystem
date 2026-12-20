@@ -127,7 +127,12 @@ typedef struct handler_global {
     int                  inhibited;     /* ACTION_INHIBIT active? */
     int                  toc_passthrough; /* -1 unknown, 0 unsupported, 1 ok */
     int                  last_session_passthrough; /* -1 unknown, 0 unsupported, 1 ok */
-    int                  read_cd_audio;   /* -1 unknown, 0 unsupported, 1 ok */
+    int                  read_audio_mode; /* how to read audio frames: an
+                                             ODFS_AUDIO_* method, negated
+                                             while it has not worked yet */
+#define ODFS_AUDIO_NONE      0
+#define ODFS_AUDIO_READ_CD   1      /* MMC READ CD (0xBE) */
+#define ODFS_AUDIO_READ_CDDA 2      /* READ CDDA (0xD8) of pre-MMC drives */
     int                  read64_mode;     /* how to read past 4 GiB: see ODFS_READ64_* */
 #define ODFS_READ64_UNPROBED 0
 #define ODFS_READ64_TD64     1   /* TD_READ64 (trackdisk64) */

@@ -1063,13 +1063,48 @@ static odfs_err_t amiga_read_last_session_lba(void *ctx, uint32_t *lba_out)
 
 #if ODFS_FEATURE_CDDA
 /*
- * Read raw audio CD frames via SCSI Read CD (0xBE).
+ * A drive that does not know an audio read command answers ILLEGAL
+ * REQUEST with "invalid command operation code"; one that knows READ
+ * CD only for data sectors may answer "invalid field in CDB" instead.
+ */
+static int scsi_is_rejected_audio_read(const uint8_t *sense)
+{
+    return (sense[2] & 0x0f) == 0x05 &&
+           (sense[12] == 0x20 || sense[12] == 0x24);
+}
+
+/*
+ * Build the audio read CDB for the current method. Both forms take
+ * the starting LBA in bytes 2-5; the frame count is filled in per
+ * chunk.
  *
- * Each audio frame is 2352 bytes of 16-bit stereo PCM at 44100Hz.
- * The Read CD command reads raw sectors without error correction
- * headers, giving us the audio data directly. A buffer the device may
- * not transfer into, or a read larger than MaxTransfer, goes through
- * the DMA bounce buffer in pieces.
+ * READ CD (0xBE) is the MMC command. Pre-MMC SCSI-2 drives such as
+ * the Plextor PX-40TSi and Sony CDU-8003 reject it and read audio
+ * with the vendor command READ CDDA (0xD8) instead: a 12-byte CDB
+ * with a 32-bit frame count in bytes 6-9 and the subcode format in
+ * byte 10, where 0 means plain 2352-byte frames.
+ */
+static void amiga_audio_cdb_init(uint8_t *cmd, int method)
+{
+    memset(cmd, 0, 12);
+    if (method == ODFS_AUDIO_READ_CDDA) {
+        cmd[0] = 0xD8;
+    } else {
+        cmd[0] = 0xBE;
+        cmd[1] = 0x01 << 2;  /* expected sector type: CD-DA (audio) */
+        cmd[9] = 0x10;       /* return user data, 2352 bytes per frame */
+    }
+}
+
+/*
+ * Read raw audio CD frames.
+ *
+ * Each audio frame is 2352 bytes of 16-bit stereo PCM at 44100Hz,
+ * read without error correction headers. The first read tries READ
+ * CD, falls back to READ CDDA if the drive rejects it, and keeps the
+ * first method that works. A buffer the device may not transfer
+ * into, or a read larger than MaxTransfer, goes through the DMA
+ * bounce buffer in pieces.
  */
 static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
                                      uint32_t count, void *buf)
@@ -1082,8 +1117,10 @@ static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
     uint8_t sense[32];
     struct SCSICmd scsi;
     int direct;
+    int method = g->read_audio_mode < 0 ? -g->read_audio_mode :
+                                          g->read_audio_mode;
 
-    if (g->read_cd_audio == 0)
+    if (method == ODFS_AUDIO_NONE)
         return ODFS_ERR_UNSUPPORTED;
 
     direct = count * 2352 <= g->max_transfer &&
@@ -1103,15 +1140,11 @@ static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
         max_frames = limit / 2352;
     }
 
-    memset(cmd, 0, sizeof(cmd));
-
-    /* READ CD (0xBE) CDB */
-    cmd[0] = 0xBE;
-    cmd[1] = 0x01 << 2;  /* expected sector type: CD-DA (audio) */
-    cmd[9] = 0x10;  /* flags: read user data (2352 bytes per frame) */
+    amiga_audio_cdb_init(cmd, method);
 
     while (count > 0) {
         uint32_t chunk = count < max_frames ? count : max_frames;
+        uint8_t *count_be;
         BYTE io_err;
         LONG io_rc;
 
@@ -1121,10 +1154,12 @@ static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
         cmd[3] = (uint8_t)(lba >> 16);
         cmd[4] = (uint8_t)(lba >> 8);
         cmd[5] = (uint8_t)(lba);
-        /* transfer length in frames (big-endian, 3 bytes) */
-        cmd[6] = (uint8_t)(chunk >> 16);
-        cmd[7] = (uint8_t)(chunk >> 8);
-        cmd[8] = (uint8_t)(chunk);
+        /* low 24 bits of the frame count, big-endian: bytes 6-8 of
+         * READ CD, 7-9 of READ CDDA (whose byte 6 stays 0) */
+        count_be = cmd + (method == ODFS_AUDIO_READ_CDDA ? 7 : 6);
+        count_be[0] = (uint8_t)(chunk >> 16);
+        count_be[1] = (uint8_t)(chunk >> 8);
+        count_be[2] = (uint8_t)(chunk);
 
         scsi_init_read(&scsi, direct ? out : g->dma_buf, chunk * 2352,
                        cmd, sizeof(cmd), sense, sizeof(sense));
@@ -1132,20 +1167,31 @@ static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
         io_rc = scsi_do(g, &scsi, &io_err);
         if (io_rc != 0 || io_err != 0 || scsi.scsi_Status != 0 ||
             scsi.scsi_Actual != scsi.scsi_Length) {
-            if (scsi_is_unsupported_command(sense)) {
-                if (g->read_cd_audio != 0) {
-                    g->read_cd_audio = 0;
+            if (g->read_audio_mode < 0 &&
+                scsi_is_rejected_audio_read(sense)) {
+                if (method == ODFS_AUDIO_READ_CD) {
                     ODFS_WARN(&g->log, ODFS_SUB_CDDA,
-                              "READ CD (0xBE) unsupported on this device "
-                              "path; disabling CDDA audio reads");
+                              "READ CD (0xBE) rejected (sense %02x/%02x); "
+                              "trying READ CDDA (0xD8)",
+                              (unsigned int)(sense[2] & 0x0f),
+                              (unsigned int)sense[12]);
+                    method = ODFS_AUDIO_READ_CDDA;
+                    g->read_audio_mode = -method;
+                    amiga_audio_cdb_init(cmd, method);
+                    continue;
                 }
+                g->read_audio_mode = ODFS_AUDIO_NONE;
+                ODFS_WARN(&g->log, ODFS_SUB_CDDA,
+                          "READ CDDA (0xD8) rejected too; "
+                          "disabling CDDA audio reads");
                 return ODFS_ERR_UNSUPPORTED;
             }
             ODFS_ERROR(&g->log, ODFS_SUB_CDDA,
-                       "READ CD (0xBE) failed io_rc=%ld io_Error=%ld "
+                       "audio read %02x failed io_rc=%ld io_Error=%ld "
                        "scsi_Status=%lu scsi_Actual=%lu scsi_Length=%lu "
                        "lba=%lu count=%lu sense=%02x/%02x/%02x "
                        "sense_actual=%u",
+                       (unsigned int)cmd[0],
                        (long)io_rc,
                        (long)io_err,
                        (unsigned long)scsi.scsi_Status,
@@ -1167,8 +1213,7 @@ static odfs_err_t amiga_read_audio(void *ctx, uint32_t lba,
         count -= chunk;
     }
 
-    if (g->read_cd_audio < 1)
-        g->read_cd_audio = 1;
+    g->read_audio_mode = method;
 
     return ODFS_OK;
 }
@@ -6678,7 +6723,7 @@ void handler_main_startup(struct Message *startup_msg)
     g->chgsigbit = -1;
     g->toc_passthrough = -1;
     g->last_session_passthrough = -1;
-    g->read_cd_audio = -1;
+    g->read_audio_mode = -ODFS_AUDIO_READ_CD;
     g->cdtext_passthrough = -1;
 
     {
